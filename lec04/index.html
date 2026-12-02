@@ -133,7 +133,7 @@ pre code{background:none;padding:0}
 <h3>1.3　实验步骤</h3>
 <ol class="steps">
 <li><strong>获取代码。</strong>执行 <code>git clone https://ghfast.top/https://github.com/sonpython/slether.git</code>。若网络通畅，也可以直接克隆 <code>https://github.com/sonpython/slether.git</code>。服务端在 <code>server/</code>，客户端在 <code>client/</code>。</li>
-<li><strong>把 AI 玩家数调小（建议先做）。</strong>用文本编辑器打开 <code>server/config.go</code>，第 83 行 <code>BotCount = 50</code> 改成 <code>BotCount = 12</code>，保存。场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素，50 个机器人分散开后屏幕内平均看不到 1 个；排行榜只显示前 10 名，名单偏长反而妨碍观察自己的蛇。12 个足够让场地不空。改完必须重新编译才会生效，之后可以改回 50 比较两种设置。</li>
+<li><strong>调整 AI 玩家数（建议先做）。</strong>用文本编辑器打开 <code>server/config.go</code>，第 83 行 <code>BotCount = 50</code> 改成 <code>BotCount = 12</code>，保存后重新执行下一步的 <code>go build</code> 才会生效。场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素；按面积平均，50 个机器人分散在场地里时，屏幕内平均只有 0.2 个，改成 12 个则不到 0.05 个。改数量主要影响小地图上的点数和排行榜的竞争强度，屏幕上同时出现的蛇不会明显增减。做完一次改回 50，比较两种设置下小地图与排行榜的差异。</li>
 <li><strong>编译服务端。</strong>进入 <code>server/</code> 执行 <code>go build -o slether_server .</code>，得到一个零依赖的单二进制。</li>
 <li><strong>启动服务。</strong>macOS/Linux 执行 <code>SLETHER_STATIC_DIR=../client ./slether_server</code>；Windows PowerShell 先执行 <code>$env:SLETHER_STATIC_DIR="../client"</code>，再执行 <code>.\slether_server.exe</code>。必须指定静态目录环境变量，否则页面返回 404。服务监听 8080 端口，同时提供 WebSocket 与静态页面。</li>
 <li><strong>浏览器游玩。</strong>打开 <code>http://127.0.0.1:8080</code>，输入名字进入。鼠标控制方向，按住加速（消耗长度）。场内已有 AI 玩家，单人即可开局。观察右上角排行榜与右下角小地图。</li>
