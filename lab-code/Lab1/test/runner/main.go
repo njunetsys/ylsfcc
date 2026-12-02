@@ -45,7 +45,7 @@ func main() {
 		{"2", "移动上边界保护（任务 B-1：handleMove）"},
 		{"3", "移动方向正确性（任务 B-1：handleMove）"},
 		{"4", "超出攻击范围（任务 B-2：handleAttack）"},
-		{"5", "攻击距离检测（任务 B-2：handleAttack）"},
+		{"5", "近身攻击扣血与致死（任务 B-2：handleAttack）"},
 		{"6", "药水治疗（handleHeal，已提供参考）"},
 		{"7", "断线游戏结束（综合）"},
 	}
