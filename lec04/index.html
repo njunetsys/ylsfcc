@@ -113,35 +113,146 @@ pre code{background:none;padding:0}
 </ol>
 <div class="ok"><strong>实验五：</strong>只需要一台电脑，按实验五的步骤建单节点 kind 集群，不需要第二台机器或虚拟机。每一步做完都对照实验末尾的预期结果，不符就回查上一步。</div>
 <h2 id="exp1">实验一　实时对战：Slether</h2>
-<p>Slether 是一个贪吃蛇类实时对战游戏：玩家控制一条蛇在场地中游动，吃食物变长，撞到别的蛇身体会死亡并掉落食物，按住可以消耗长度加速。服务端是一个零依赖的单二进制程序，客户端是浏览器页面，场内默认有 50 个 AI 玩家，单人也能开局。先启动它，再按步骤观察服务器快照如何让多个浏览器看到同一份状态。</p>
+<p>Slether 是一个贪吃蛇类实时对战游戏：玩家控制一条蛇在场地中游动，吃食物变长，撞到别的蛇身体会死亡并掉落食物，按住可以消耗长度加速。服务端编译后是一个单二进制程序，除 <code>gorilla/websocket</code> 和 <code>google/uuid</code> 两个库外不依赖外部服务；客户端是浏览器页面，场内默认有 50 个 AI 玩家，单人也能开局。先启动它，再按步骤观察服务器快照如何让多个浏览器看到同一份状态。</p>
 
 <h3>1.1　机制讲解：实时制如何保持一致</h3>
 
 <h4>1. 三个频率互相独立</h4>
 <p>实时对战系统里有三种节奏，它们互相独立：服务器推进权威状态的频率、服务器向客户端发送快照的频率、客户端刷新界面的频率。Slether 的服务器以每秒 20 次（20Hz）的固定节拍推进世界状态，浏览器以约 60 帧每秒渲染画面，并在相邻两次快照之间做插值过渡，让画面看起来平滑。分清这三种节奏，是理解一切实时同步的起点。</p>
+<figure>
+<svg viewBox="0 0 680 210" role="img" aria-label="三种频率时间轴" style="max-width:100%;height:auto">
+<rect x="0" y="0" width="680" height="210" fill="#ffffff"/>
+<text x="16" y="24" font-size="14" font-weight="600" fill="#1c2733">同一段 200 ms 里的三种节奏</text>
+<line x1="78" y1="52" x2="652" y2="52" stroke="#94a3b8" stroke-width="1"/>
+<line x1="78" y1="112" x2="652" y2="112" stroke="#94a3b8" stroke-width="1"/>
+<line x1="78" y1="172" x2="652" y2="172" stroke="#94a3b8" stroke-width="1"/>
+<text x="8" y="56" font-size="12" fill="#334155">服务器</text><text x="8" y="70" font-size="11" fill="#64748b">tick 20Hz</text>
+<text x="8" y="116" font-size="12" fill="#334155">快照</text><text x="8" y="130" font-size="11" fill="#64748b">20Hz</text>
+<text x="8" y="176" font-size="12" fill="#334155">浏览器</text><text x="8" y="190" font-size="11" fill="#64748b">≈60fps</text>
+<g fill="#1f6feb">
+<rect x="80" y="42" width="9" height="20" rx="2"/><rect x="223" y="42" width="9" height="20" rx="2"/>
+<rect x="366" y="42" width="9" height="20" rx="2"/><rect x="509" y="42" width="9" height="20" rx="2"/>
+<rect x="652" y="42" width="9" height="20" rx="2"/>
+</g>
+<g fill="#08794e">
+<rect x="80" y="102" width="9" height="20" rx="2"/><rect x="223" y="102" width="9" height="20" rx="2"/>
+<rect x="366" y="102" width="9" height="20" rx="2"/><rect x="509" y="102" width="9" height="20" rx="2"/>
+<rect x="652" y="102" width="9" height="20" rx="2"/>
+</g>
+<g fill="#b45309">
+<rect x="80" y="162" width="5" height="20" rx="1"/><rect x="144" y="162" width="5" height="20" rx="1"/>
+<rect x="208" y="162" width="5" height="20" rx="1"/><rect x="272" y="162" width="5" height="20" rx="1"/>
+<rect x="336" y="162" width="5" height="20" rx="1"/><rect x="400" y="162" width="5" height="20" rx="1"/>
+<rect x="464" y="162" width="5" height="20" rx="1"/><rect x="528" y="162" width="5" height="20" rx="1"/>
+<rect x="592" y="162" width="5" height="20" rx="1"/>
+</g>
+<text x="142" y="205" font-size="11" fill="#64748b">50 ms</text>
+<text x="285" y="205" font-size="11" fill="#64748b">100 ms</text>
+<text x="428" y="205" font-size="11" fill="#64748b">150 ms</text>
+<text x="571" y="205" font-size="11" fill="#64748b">200 ms</text>
+</svg>
+<figcaption>三种频率互相独立：Slether 的权威推进与快照发送同为 20Hz（每 50 ms 一次），浏览器约 60fps 渲染，并在两次快照之间插值。</figcaption>
+</figure>
+<p class="figsrc">依据 <code>server/config.go</code> 的 <code>TickRate=20</code>、<code>game_loop.go</code> 每个节拍调用 <code>broadcast</code>，以及客户端渲染循环绘制。</p>
+
 
 <h4>2. 权威服务器：输入即意图</h4>
-<p>客户端不计算游戏结果，只提交意图：我想朝哪个方向、是否加速。蛇的移动、碰撞、吃食物、死亡判定，全部由服务器在每个节拍中裁决，再把裁决后的快照发回客户端。客户端本地画面可以短暂落后，但业务结果以服务器为准。信任边界收紧到服务器一侧，任何客户端都无法伪造自己的长度或位置。</p>
+<p>客户端不计算游戏结果，只提交意图：我想朝哪个方向、是否加速。蛇的移动、碰撞、吃食物、死亡判定，全部由服务器在每个节拍中裁决，再把裁决后的快照发回客户端。客户端本地画面可以短暂落后，但业务结果以服务器为准。信任边界收紧到服务器一侧，任何客户端都无法伪造自己的长度或位置。</p><p>在这份代码里，"提交意图"具体是：<code>connection.go</code> 的 <code>ReadLoop</code> 收到 <code>{"t":"i","a":角度,"b":加速}</code> 后调用 <code>c.setInput</code>，只更新该连接对象上保存的最新输入；真正移动蛇、判定碰撞的是下一个 <code>tick</code>。客户端发过来的位置或长度字段根本不会被采信。</p>
+<figure>
+<svg viewBox="0 0 680 250" role="img" aria-label="权威服务器数据流" style="max-width:100%;height:auto">
+<rect x="0" y="0" width="680" height="250" fill="#ffffff"/>
+<g font-size="12" fill="#1c2733">
+<rect x="12" y="70" width="112" height="64" rx="8" fill="#eef4fa" stroke="#1f6feb"/>
+<text x="68" y="96" text-anchor="middle">客户端 A/B</text><text x="68" y="116" text-anchor="middle" font-size="11" fill="#5b6b7b">只提交意图</text>
+<rect x="156" y="70" width="112" height="64" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+<text x="212" y="96" text-anchor="middle">Conn.setInput</text><text x="212" y="116" text-anchor="middle" font-size="11" fill="#5b6b7b">保存最新角度</text>
+<rect x="300" y="50" width="140" height="104" rx="8" fill="#eef7f1" stroke="#08794e" stroke-width="2"/>
+<text x="370" y="78" text-anchor="middle" font-weight="600">tick @20Hz</text>
+<text x="370" y="100" text-anchor="middle" font-size="11">读输入 → 移动/碰撞</text>
+<text x="370" y="118" text-anchor="middle" font-size="11">吃食物/死亡裁决</text>
+<text x="370" y="140" text-anchor="middle" font-size="11" fill="#08794e">唯一写入者</text>
+<rect x="472" y="70" width="96" height="64" rx="8" fill="#eef4fa" stroke="#1f6feb"/>
+<text x="520" y="96" text-anchor="middle">视口过滤</text><text x="520" y="116" text-anchor="middle" font-size="11" fill="#5b6b7b">只发看得见的</text>
+<rect x="578" y="70" width="90" height="64" rx="8" fill="#fff7ed" stroke="#b45309"/>
+<text x="623" y="96" text-anchor="middle">快照</text><text x="623" y="116" text-anchor="middle" font-size="11" fill="#5b6b7b">20Hz 广播</text>
+</g>
+<g stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+<path d="M124 102 L152 102"/><path d="M268 102 L296 102"/>
+<path d="M440 102 L468 102"/><path d="M568 102 L574 102"/>
+<path d="M623 134 L623 176 L68 176 L68 136"/>
+</g>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker></defs>
+<text x="340" y="195" font-size="11" fill="#64748b">客户端收到快照后修正本地副本，并插值渲染</text>
+<text x="16" y="232" font-size="11" fill="#64748b">连接协程只写 Conn.input，不改世界；世界状态由 tick 单独提交，仍用读写锁保护读取。</text>
+</svg>
+<figcaption>权威服务器数据流：输入先落到连接对象，tick 读取后统一裁决，再按视口裁剪成快照发回，两个客户端因此收敛到同一份状态。</figcaption>
+</figure>
+
 
 <h4>3. 空间索引：只发看得见的</h4>
-<p>如果每个节拍都把全场所有实体发给每个玩家，带宽会随玩家数平方增长，实时同步根本撑不住。Slether 用空间哈希网格把场地切成小格，碰撞检测和邻近查询都能在常数时间完成；每个节拍只把当前玩家视口范围内的蛇和食物发给该玩家。这种按可见范围筛选的机制称为感兴趣区域过滤，是大规模实时同步能够成立的关键。</p>
+<p>如果每个节拍都把全场所有实体发给每个玩家，带宽会随玩家数平方增长，实时同步根本撑不住。Slether 用空间哈希网格把场地切成小格，碰撞检测和邻近查询都能在常数时间完成；每个节拍只把当前玩家视口范围内的蛇和食物发给该玩家。这种按可见范围筛选的机制称为感兴趣区域过滤，是大规模实时同步能够成立的关键。</p><p>具体到参数：<code>GridCellSize = 200</code> 像素，场地外接正方形被切成约 105×105 个格子；<code>NearbySnakeBody</code> / <code>NearbyFood</code> 只扫描蛇头周围几个格子，而不是全场 12500 份食物。视口裁剪在 <code>world.go</code> 的 <code>SnakesInViewport</code> / <code>FoodInViewport</code>，裁剪范围比实际视口多留 800 像素缓冲，用于平滑滚动时提前拿到数据。</p>
 
 <h4>4. 单写者并发模型</h4>
-<p>服务器内部采用单写者结构：权威世界状态只由游戏主循环这一条固定执行路径修改，每个连接的处理协程只负责把输入投递进队列、把快照写出去，不直接改世界。世界状态本身仍用读写锁保护，但写路径被收敛成唯一一条，从结构上消除了大部分数据竞争。这与实验三的「每函数加锁」形成对照，读完两个实验可以比较两种并发组织方式的取舍。</p>
+<p>服务器内部采用单写者结构：权威世界状态只由游戏主循环这一条固定执行路径修改，每个连接的处理协程只负责把最新意图写入连接对象、把快照写出去，不直接改世界。世界状态本身仍用读写锁保护，但写路径被收敛成唯一一条，从结构上消除了大部分数据竞争。这与实验三的「每函数加锁」形成对照，读完两个实验可以比较两种并发组织方式的取舍。</p>
 
 <h3>1.2　游戏说明：为什么开局只看到自己</h3>
 
 <h4>1. 交互确实存在</h4>
-<p>服务启动时生成 50 个 AI 机器人（<code>server/game_loop.go</code> 第 25 行），它们有逃跑、追击、觅食、游荡四种策略，彼此之间也会互相击杀。服务器日志会出现 <code>snake 名字 died to 名字</code> 这样的记录，说明击杀判定真的在生效。蛇死亡会掉落食物，其他蛇包括玩家都会去抢；排行榜是全场实时前 10 名；所有玩家共享同一个世界状态。这些现象合起来就是「服务器权威加快照同步」在运行。</p>
+<p>服务启动时生成 50 个 AI 机器人（<code>server/game_loop.go</code> 第 25 行），它们有逃跑、追击、觅食、游荡四种策略，彼此之间也会互相击杀。服务器日志会出现 <code>snake 名字 died to 名字</code> 这样的记录，说明击杀判定真的在生效。蛇死亡会掉落食物，其他蛇包括玩家都会去抢；排行榜是全场实时前 10 名；所有玩家共享同一个世界状态。这些现象合起来就是「服务器权威加快照同步」在运行。</p><p>你在死亡画面上看到的 <strong>Killed by X</strong>，X 就是服务器裁决出的凶手名字，<strong>它可以是 AI 机器人</strong>，所以"单人开局"并不等于"没有对手"。死亡判定有三种：头撞到别人的蛇身、头对头且对方分数不低于你、撞到圆形边界。前两种把凶手名写成对方名字；第三种把凶手名写成 <code>Boundary</code>，界面会显示 <code>Killed by Boundary</code>。</p>
+<figure>
+<svg viewBox="0 0 680 190" role="img" aria-label="死亡判定与 Killed by 含义" style="max-width:100%;height:auto">
+<rect x="0" y="0" width="680" height="190" fill="#ffffff"/>
+<g font-size="12" fill="#1c2733">
+<rect x="12" y="30" width="200" height="72" rx="8" fill="#eef4fa" stroke="#1f6feb"/>
+<text x="112" y="56" text-anchor="middle" font-weight="600">头撞到别人身体</text>
+<text x="112" y="80" text-anchor="middle" font-size="11">距离为 0 时你死</text>
+<text x="112" y="96" text-anchor="middle" font-size="11" fill="#5b6b7b">Killed by 对方名字</text>
+<rect x="240" y="30" width="200" height="72" rx="8" fill="#eef4fa" stroke="#1f6feb"/>
+<text x="340" y="56" text-anchor="middle" font-weight="600">头对头相撞</text>
+<text x="340" y="80" text-anchor="middle" font-size="11">分数高者活，低者死</text>
+<text x="340" y="96" text-anchor="middle" font-size="11" fill="#5b6b7b">相等则双方都死</text>
+<rect x="468" y="30" width="200" height="72" rx="8" fill="#fff7ed" stroke="#b45309"/>
+<text x="568" y="56" text-anchor="middle" font-weight="600">撞到圆形边界</text>
+<text x="568" y="80" text-anchor="middle" font-size="11">Killer 写为 Boundary</text>
+<text x="568" y="96" text-anchor="middle" font-size="11" fill="#5b6b7b">界面显示 Killed by Boundary</text>
+</g>
+<text x="16" y="140" font-size="12" fill="#334155">判定在 <tspan font-family="monospace">server/game_loop.go: detectCollisions</tspan> 完成；死亡消息是 <tspan font-family="monospace">{"t":"d","k":"KillerName","p":score}</tspan>。</text>
+<text x="16" y="166" font-size="11" fill="#64748b">注意：客户端的 else 分支才写 "You ran into a wall"，但 Boundary 非空，所以实际看不到那句话。</text>
+</svg>
+<figcaption>"Killed by" 是服务器写明的凶手名，可能是 AI 机器人；撞边界时凶手名字段被填成 Boundary。</figcaption>
+</figure>
+
 
 <h4>2. 场地很大，屏幕只占一小块</h4>
 <p>场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素，屏幕面积约占场地的 0.38%。50 个机器人均匀分散时，屏幕内平均只有 0.2 个。开局只看到自己，是场地尺寸与视口尺寸的比例造成的，不是其他玩家没有运行。</p>
 
 <h4>3. 视野外的数据不会发过来</h4>
 <p>服务器用 <code>SnakesInViewport</code> 只把玩家视野内的蛇发给他，视野外的蛇根本不画。右下角小地图虽然是全局视角，但 <code>MinimapSnakes</code> 只显示身长达到约 16 节的蛇；刚出生的蛇只有 10 节，按小地图比例不足 1 像素，所以开局小地图也几乎是空的。右上角排行榜能看到全场其他玩家的名字和分数。</p>
+<figure>
+<svg viewBox="0 0 680 260" role="img" aria-label="场地与视口比例" style="max-width:100%;height:auto">
+<rect x="0" y="0" width="680" height="260" fill="#ffffff"/>
+<circle cx="210" cy="130" r="104" fill="#f1f5f9" stroke="#1a4f8b" stroke-width="2"/>
+<text x="210" y="126" text-anchor="middle" font-size="12" fill="#334155">圆形场地</text>
+<text x="210" y="146" text-anchor="middle" font-size="11" fill="#64748b">直径 21000 px</text>
+<rect x="170" y="104" width="72" height="42" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+<text x="206" y="98" text-anchor="middle" font-size="11" fill="#b45309">视口 1536×864</text>
+<g fill="#1f6feb"><circle cx="120" cy="80" r="4"/><circle cx="300" cy="160" r="4"/><circle cx="250" cy="60" r="4"/><circle cx="150" cy="200" r="4"/><circle cx="278" cy="100" r="4"/></g>
+<text x="348" y="42" font-size="13" font-weight="600" fill="#1c2733">为什么要"找人"而不是"等人"</text>
+<g font-size="12" fill="#334155">
+<text x="348" y="76">场地面积 ≈ π × 10500² ≈ 3.46 亿 px²</text>
+<text x="348" y="106">视口面积 = 1536 × 864 ≈ 133 万 px²</text>
+<text x="348" y="136">占比 ≈ 0.38% → 50 个 bot 平均屏幕内 0.2 个</text>
+<text x="348" y="166">改成 12 个 bot → 平均 0.05 个（更少）</text>
+<text x="348" y="202" fill="#08794e">想密集对局：缩小场地，而不是只调 BotCount</text>
+<text x="348" y="232" fill="#64748b" font-size="11">小地图 160 px，蛇需约 16 节才够 1 px 显示</text>
+</g>
+</svg>
+<figcaption>场地与视口比例：开局看不到别的蛇是几何比例与视口裁剪共同造成的，不代表服务器只有你一个玩家。</figcaption>
+</figure>
+<p>想确认"别人确实在玩"，最快的办法是看右上角排行榜：它列出全场分数前 10 的蛇名，包含 AI 机器人。小地图上每个彩色线段是一条蛇的缩略轮廓，但只有长到约 16 节才够 1 像素；刚出生 10 节的蛇不会显示。</p>
 
 <h4>4. 马上看到别人的办法</h4>
-<p>再开一个浏览器标签页，用另一个名字进入同一服务器即可。同机多标签可以直接连接，代码里虽然定义了每 IP 30 秒冷却，但连接处理函数并没有调用它。另一个办法是盯着小地图等彩色点长大或靠近。</p>
+<p>再开一个浏览器标签页，用另一个名字进入同一服务器即可。同机多标签可以直接连接，代码里虽然定义了每 IP 30 秒冷却，但连接处理函数并没有调用它。另一个办法是盯着小地图等彩色点长大或靠近。</p><div class="eg"><strong>多开时怎么判断同步成功。</strong>不要只盯着自己那条蛇。两个客户端的镜头各自跟随自己的蛇，画面本来就不一样。请比较<strong>右上角排行榜的名字和分数</strong>：两个标签页应当在同一个 50ms 节拍后显示同一份前 10 名。服务器日志每 50ms 广播一次快照，客户端在两次快照之间插值，所以蛇身的像素位置可能略有差别，但排行榜、死亡判定和食物归属这些"业务结果"必须一致。</div>
 
 <h4>5. 调整地图大小</h4>
 <p>可以把场地改小，让更多蛇进入视野，做成一局密集对局。用文本编辑器打开 <code>server/config.go</code>，把 <code>WorldCenterX</code>、<code>WorldCenterY</code>、<code>WorldRadius</code> 三个常量改成同一个值。三处必须一起改：客户端把场地圆心当作「半径、半径」，只改半径会让画面位置错开。场地变小后食物会过密，同时把 <code>InitialFoodCount</code> 和 <code>TargetFoodCount</code> 调小。</p>
@@ -151,7 +262,7 @@ WorldRadius      = 3000.0
 InitialFoodCount = 2000
 TargetFoodCount  = 2000
 BotCount         = 20</code></pre>
-<p>这组设置下场地直径 6000 像素，视口面积约占场地 4.7%，20 个机器人平均每个屏幕约 0.9 个，开局就能看到别的蛇。改完重新执行 <code>go build -o slether_server .</code> 并重启服务才会生效。想恢复默认，把五个常量改回 10500、10500、10500、12500、12500，机器人数量按需要改回 12 或 50。</p>
+<p>这组设置下场地直径 6000 像素，视口面积约占场地 4.7%，20 个机器人平均每个屏幕约 0.9 个，开局就能看到别的蛇。改完重新执行 <code>go build -o slether_server .</code> 并重启服务才会生效。想恢复默认，把五个常量改回 10500、10500、10500、12500、12500，机器人数量按需要改回 12 或 50。</p><p><strong>为什么三个坐标常量必须一起改：</strong>客户端把场地圆心当作 <code>(WorldRadius, WorldRadius)</code> 来定位，只改 <code>WorldRadius</code> 而不改圆心，绘制出来的边界和碰撞边界就会错开。改完记得 <code>go build</code> 并重启服务；旧进程不会热加载配置。想恢复默认，把五个常量改回 10500、10500、10500、12500、12500，机器人数量按需要改回 12 或 50。</p>
 
 <h3>1.3　代码在哪里</h3>
 <table>
@@ -163,22 +274,40 @@ BotCount         = 20</code></pre>
 <tr><td>空间索引</td><td><code>server/spatial_grid.go</code></td><td>空间哈希网格，常数时间碰撞与邻近查询</td></tr>
 <tr><td>感兴趣区域过滤</td><td><code>server/world.go</code> 的 <code>SnakesInViewport</code> / <code>FoodInViewport</code></td><td>只发当前视口内的实体</td></tr>
 <tr><td>AI 玩家</td><td><code>server/bot.go</code>、<code>server/config.go</code> 的 <code>BotCount</code></td><td>默认 50 个机器人，逃跑、追击、觅食、游荡四级决策；数量可改</td></tr>
-<tr><td>连接管理与限流</td><td><code>server/connection.go</code> 的 <code>ConnManager</code>、<code>server/main.go</code> 的 <code>ipRateLimiter</code></td><td>读写锁保护的连接集合；每 IP 30 秒冷却</td></tr>
+<tr><td>连接管理与限流</td><td><code>server/connection.go</code> 的 <code>ConnManager</code>、<code>server/main.go</code> 的 <code>ipRateLimiter</code></td><td>读写锁保护的连接集合；<code>ipRateLimiter</code> 只定义未调用，所谓"每 IP 30 秒冷却"在这版代码里并未生效</td></tr>
 </table>
 
 <h3>1.4　实验步骤</h3>
 <ol class="steps">
 <li><strong>获取代码。</strong>执行 <code>git clone https://ghfast.top/https://github.com/sonpython/slether.git</code>。若网络通畅，也可以直接克隆 <code>https://github.com/sonpython/slether.git</code>。服务端在 <code>server/</code>，客户端在 <code>client/</code>。</li>
-<li><strong>调整 AI 玩家数（建议先做）。</strong>用文本编辑器打开 <code>server/config.go</code>，第 83 行 <code>BotCount = 50</code> 改成 <code>BotCount = 12</code>，保存后重新执行下一步的 <code>go build</code> 才会生效。场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素；按面积平均，50 个机器人分散在场地里时，屏幕内平均只有 0.2 个，改成 12 个则不到 0.05 个。改数量主要影响小地图上的点数和排行榜的竞争强度，屏幕上同时出现的蛇不会明显增减。做完一次改回 50，比较两种设置下小地图与排行榜的差异。</li>
-<li><strong>编译服务端。</strong>先执行 <code>go version</code> 确认版本不低于 1.25（低于 1.25 会报版本错误，回到环境准备重装）。然后进入 <code>server/</code> 执行 <code>go build -o slether_server .</code>，得到服务端程序。首次编译会联网下载 <code>github.com/google/uuid</code> 依赖，没有镜像时可能卡住，按环境准备配置 <code>GOPROXY</code> 后重试。</li>
-<li><strong>启动服务。</strong>macOS/Linux 执行 <code>SLETHER_STATIC_DIR=../client ./slether_server</code>；Windows PowerShell 先执行 <code>$env:SLETHER_STATIC_DIR="../client"</code>，再执行 <code>.\slether_server.exe</code>。必须指定静态目录环境变量，否则页面返回 404。服务监听 8080 端口，同时提供 WebSocket 与静态页面。</li>
+<li><strong>调整 AI 玩家数（建议先做）。</strong>用文本编辑器打开 <code>server/config.go</code>，第 83 行 <code>BotCount = 50</code> 改成 <code>BotCount = 12</code>，保存后重新执行下一步的 <code>go build</code> 才会生效。场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素；按面积平均，50 个机器人分散在场地里时，屏幕内平均只有 0.2 个，改成 12 个则不到 0.05 个。改数量主要影响小地图上的点数和排行榜的竞争强度，屏幕上同时出现的蛇不会明显增减。做完一次改回 50，比较两种设置下小地图与排行榜的差异。</li><p>这一步是让你体会"数量参数不改变可见性"：盲目调小 <code>BotCount</code> 反而让屏幕里更空。真正想让开局就有对手，请用 1.2 节第 5 条"调整地图大小"的办法。</p>
+<li><strong>编译服务端。</strong>先执行 <code>go version</code> 确认版本不低于 1.25（低于 1.25 会报版本错误，回到环境准备重装）。然后进入 <code>server/</code> 执行 <code>go build -o slether_server .</code>，得到服务端程序。首次编译会联网下载 <code>github.com/google/uuid</code> 依赖，没有镜像时可能卡住，按环境准备配置 <code>GOPROXY</code> 后重试。<div class="eg"><strong>安装排错。</strong>若在 macOS 上用 Homebrew 装 Go 卡在更新或 git 锁，可直接在 <code>https://golang.google.cn/dl/</code> 下载 <code>go1.25+</code> 的 <code>darwin-amd64.tar.gz</code>，解压后把 <code>go/bin</code> 加进 <code>PATH</code>。首次编译同时会拉取 <code>gorilla/websocket</code> 和 <code>google/uuid</code> 两个依赖，先执行 <code>go env -w GOPROXY=https://goproxy.cn,direct</code>。二进制约 10 MB。</div></li>
+<li><strong>启动服务。</strong>在 <code>server/</code> 目录下，macOS/Linux 执行 <code>SLETHER_STATIC_DIR=../client ./slether_server</code>；Windows PowerShell 先执行 <code>$env:SLETHER_STATIC_DIR="../client"</code>，再执行 <code>.\slether_server.exe</code>。环境变量用来<strong>显式指定</strong>页面目录；<code>config.go</code> 里已有默认值 <code>../client</code>，所以从 <code>server/</code> 启动时不设它同样能打开页面（页面返回 HTTP 200）。服务监听 8080 端口，同时提供 WebSocket 与静态页面。</li>
 <li><strong>浏览器游玩。</strong>打开 <code>http://127.0.0.1:8080</code>，输入名字进入。鼠标控制方向，按住加速（消耗长度）。场内已有 AI 玩家，单人即可开局。观察右上角排行榜与右下角小地图。</li>
-<li><strong>多开观察同步。</strong>再开一个浏览器标签页连接同一服务器，控制第二条蛇。记录两条蛇的画面是否一致，并写出服务器快照如何让两个客户端收敛到同一状态。</li>
+<li><strong>多开观察同步。</strong>再开一个浏览器标签页连接同一服务器，用另一个名字进入。同机多标签可直接连接，不必等 30 秒。记录两件事：① 两个标签页的排行榜名字和分数是否一致；② 服务器日志是否持续出现 <code>died to</code> 记录。不要用自己的镜头去比对另一条蛇的像素位置。镜头跟随各自的蛇，画面本来不同。写结论时说明：客户端只发意图，tick 统一裁决，快照发回后客户端收敛到同一业务状态。</li>
 <li><strong>阅读关键代码。</strong>按上表依次读 <code>connection.go</code>（通信）、<code>protocol.go</code>（协议）、<code>game_loop.go</code>（权威推进）、<code>world.go</code>（状态与锁）、<code>spatial_grid.go</code>（空间索引）。重点看 <code>tick</code> 函数每个节拍做了哪些事。</li>
-<li><strong>压测找拐点（选做）。</strong>用脚本发起大量并发 WebSocket 连接，逐步增加玩家数，记录服务器 CPU、内存与单节拍耗时，找出节拍超过 50 毫秒时的玩家数，并判断瓶颈在 CPU 还是带宽。</li>
+<li><strong>压测找拐点（选做）。</strong>用脚本发起大量并发 WebSocket 连接，逐步增加玩家数，记录服务器 CPU、内存与单节拍耗时，找出节拍超过 50 毫秒时的玩家数，并判断瓶颈在 CPU 还是带宽。脚本只需连上 <code>/ws</code> 并发送 join，就能让服务器为每个连接维护一条蛇；从 10 个连接开始，每次加倍。用 <code>ps -o %cpu,rss -p 服务端PID</code> 记录资源占用。<pre><code>import json, time, websocket
+N = 30                      # 依次试 10 / 30 / 100 / 300
+conns = []
+for i in range(N):
+    ws = websocket.create_connection("ws://127.0.0.1:8080/ws", timeout=5)
+    ws.send(json.dumps({"t": "j", "n": "load%d" % i}))
+    conns.append(ws)
+time.sleep(20)              # 让服务器跑满 20 秒，期间观察 ps 输出
+for ws in conns:
+    ws.close()</code></pre><p>依赖只有 <code>pip install websocket-client</code>。如果 CPU 先饱和，瓶颈在计算；如果 CPU 未满而客户端收帧变慢，瓶颈更可能在带宽或快照体积。</p></li>
 <li><strong>对照实验二。</strong>把 Slether 的实时制与实验二的回合制并列，填写一张对照表：通信协议、消息频率、状态推进方式、一致性保证手段各有什么不同。</li>
 </ol>
-<div class="ok"><strong>预期结果：</strong>服务日志出现 <code>game loop started at 20 ticks/sec</code>；页面返回 HTTP 200；WebSocket 握手返回 101 Switching Protocols 并持续收到游戏帧；局域网内另一台机器访问同一地址同样返回 HTTP 200 并可游玩。若页面返回 404，先检查是否设置了静态目录环境变量。</div>
+<p>实验二对照表可以直接按下面这张表填写（左列是本实验的现象，右列对应实验二的回合制程序）：</p>
+<table>
+<tr><th>对比项</th><th>Slether（实时制）</th><th>实验二（回合制）</th></tr>
+<tr><td>通信协议</td><td>WebSocket，单字符键紧凑 JSON，一条连接持续双向通信</td><td>TCP，每行一条 JSON 消息，短连接式请求/响应</td></tr>
+<tr><td>消息频率</td><td>输入随鼠标变化上报；服务器每 50 ms 广播一次快照</td><td>一次键盘输入换一次状态广播，没有固定节拍</td></tr>
+<tr><td>状态推进方式</td><td>服务器 tick @20Hz 统一推进，单写者提交；客户端 60fps 插值渲染</td><td>服务器收到一条消息才推进一次，客户端等待回应</td></tr>
+<tr><td>一致性保证手段</td><td>权威状态 + 视口裁剪快照 + 客户端插值校正；排行榜/死亡判定以服务器为准</td><td>权威状态 + 请求/响应顺序；双方血量和胜负由服务器裁决并广播</td></tr>
+</table>
+<div class="ok"><strong>预期结果：</strong>服务日志出现 <code>game loop started at 20 ticks/sec</code>；页面返回 HTTP 200；WebSocket 握手返回 101 Switching Protocols 并持续收到游戏帧；局域网内另一台机器访问同一地址同样返回 HTTP 200 并可游玩。不设 <code>SLETHER_STATIC_DIR</code> 时页面同样返回 200（默认值 <code>../client</code>）。若页面返回 404，先确认在 <code>server/</code> 目录下启动，或显式指定静态目录为 <code>client/</code> 的实际路径。</div>
+<div class="eg"><strong>常见坑速查。</strong>① <code>go version</code> 低于 1.25 → 实验一编译失败；② 首次编译卡住 → 配 <code>GOPROXY=https://goproxy.cn,direct</code>；③ 404 → 启动目录或静态目录不对；④ 看不到别的蛇 → 场地太大，见 1.2 第 2、5 条；⑤ 改了 <code>config.go</code> 没生效 → 忘记重新 <code>go build</code> 并重启服务；⑥ 出现 <code>Killed by Boundary</code> → 撞到圆形边界，不是被别人杀。</div>
 
 <h3>1.5　备选方案：Slether 跑不起来时</h3>
 <p>编译失败、页面打不开或者网络受限时，不必卡在这里。下面两条路线都能继续后面的实验，观察点不变：状态由谁修改、消息怎么送达、客户端如何收敛到同一状态。</p>
@@ -266,6 +395,27 @@ BotCount         = 20</code></pre>
 <li><strong>观察一致性问题。</strong>对战中故意断开一个客户端的网络（或直接关闭终端），观察服务器如何判定断线方判负、另一方自动获胜。思考：为什么断线裁决必须由服务器做，而不能由客户端上报？</li>
 </ol>
 <div class="ok"><strong>预期结果：</strong>① 自动测试输出「测试汇总：7 通过，0 失败」；② 双机对战：服务器跑在一台机器上，两个客户端分别从另一台机器连入，移动、攻击、伤害扣减、击败判定全部生效，对局结束后服务器正常退出。若有测试用例失败，先看测试输出中哪条消息的行为不符合预期，再回到对应填空处检查。</div>
+<div class="eg"><strong>校验要点。</strong>按步骤编译并运行 <code>go build ./...</code> 与 <code>./run_test.sh</code>，得到 <code>测试汇总：7 通过，0 失败</code>。注意 7 组测试是分别启动服务器的：日志里会看到七次横幅，只有最后一行才是汇总。这组测试真正验证的是"服务器说了算"：超距攻击无效、撞墙坐标不变、药水不超过上限、断线判负，都不是客户端自己报上来的。</div>
+<figure>
+<svg viewBox="0 0 680 190" role="img" aria-label="回合制一次输入换一次广播" style="max-width:100%;height:auto">
+<rect width="680" height="190" fill="#fff"/>
+<g font-size="12" fill="#1c2733">
+<rect x="20" y="26" width="150" height="46" rx="7" fill="#eef4fa" stroke="#1f6feb"/><text x="95" y="55" text-anchor="middle">客户端 A：按 w/f/h</text>
+<rect x="265" y="26" width="150" height="46" rx="7" fill="#eef7f1" stroke="#08794e"/><text x="340" y="55" text-anchor="middle">服务器：校验并改状态</text>
+<rect x="510" y="26" width="150" height="46" rx="7" fill="#fff7ed" stroke="#b45309"/><text x="585" y="55" text-anchor="middle">客户端 A / B：收快照</text>
+</g>
+<g stroke="#334155" stroke-width="1.5" fill="none" marker-end="url(#a2)">
+<path d="M170 49 L261 49"/><path d="M415 49 L506 49"/>
+</g>
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#334155"/></marker></defs>
+<text x="20" y="112" font-size="12" fill="#334155">一次输入 → 一次广播，没有固定节拍。服务器不接收"我到了 (x,y)"或"我扣了 30 血"这类结果。</text>
+<text x="20" y="140" font-size="12" fill="#334155">自动测试 7 组：连接握手、边界、超距攻击无效、近身伤害、药水上限、断线判负、游戏结束。</text>
+<text x="20" y="168" font-size="11" fill="#64748b">脚本：cd Lab/Lab1/test &amp;&amp; ./run_test.sh；结果行：测试汇总：7 通过，0 失败。</text>
+</svg>
+<figcaption>实验二是回合制闭环：客户端提交操作意图，服务器裁决后把权威状态推给双方；一次输入换一次广播。</figcaption>
+</figure>
+
+<p><strong>填空时的两个高发错误。</strong>一是 <code>Receive()</code> 里每次重新 <code>json.NewDecoder</code>：Decoder 内部有读缓冲，重建会丢掉已读入的字节，后面的消息全乱；必须复用 <code>NewConn</code> 里创建的同一个实例。二是 <code>handleMove</code> 直接用新坐标覆盖：先保存旧坐标，越界时保留旧值并返回撞墙提示，否则客户端能"走出"地图。</p>
 <h2 id="exp3">实验三　多人世界并发控制</h2>
 <p>这个实验把实验二的双人回合制对战扩展为多人实时开放世界。玩家可以随时加入或离开，服务器为每个连接启动独立的 Goroutine，并周期性地向所有在线玩家广播世界快照。多人同时活动后，所有连接处理逻辑都会访问同一份世界状态，实验围绕这份共享状态设计并发安全接口。</p>
 
@@ -314,6 +464,31 @@ BotCount         = 20</code></pre>
 <li><strong>多人实战。</strong>开 4 个及以上客户端。跨机时把 <code>Lab/Lab2/student/cmd/client/main.go</code> 第 30 行的 <code>serverAddr = "localhost:9001"</code> 改为 <code>"服务器IP:9001"</code>，服务器监听 9001 端口。观察多人同时移动、攻击、死亡复活的画面，确认各客户端看到的世界一致。</li>
 </ol>
 <div class="ok"><strong>预期结果：</strong>① 自动测试全部通过；② 服务器以竞态检测模式（<code>go build -race</code>）运行，同时接入 4 个客户端（可以 2 个本机、2 个跨机），每个客户端高频发送移动/攻击/治疗指令 20 秒：全部客户端都应收到 40 次广播（正好每 500 毫秒一次）与 200 余条事件，竞态检测 0 处数据竞争，服务器全程存活。若报出数据竞争，输出会指明涉及的两个 goroutine 与代码行，据此回头检查漏锁的共享变量。</div>
+<div class="eg"><strong>校验要点。</strong>补全 TODO 后，<code>go build ./...</code> 与 <code>go build -race ./...</code> 均通过；<code>./run_test.sh</code> 输出 <code>测试汇总：7 通过，0 失败</code>，共 19 条断言（多客户端连接 2、加人 3、删人 3、移动边界 5、快照并发读 1、攻击伤害 4、广播 1）。手动开了两个伪终端客户端：越界时事件栏反复出现"撞墙了，停在 (0,0)"，连按 4 次 F 后 Bob 的 HP 依次 70→40→10→0，约 5 秒后以满血随机位置复活。<code>go run -race</code> 模式下没有 DATA RACE。</div>
+<figure>
+<svg viewBox="0 0 680 210" role="img" aria-label="攻击与延迟复活的锁时序" style="max-width:100%;height:auto">
+<rect width="680" height="210" fill="#fff"/>
+<text x="16" y="24" font-size="13" font-weight="600" fill="#1c2733">AttackPlayer 的锁必须早于 respawn goroutine 释放</text>
+<line x1="120" y1="55" x2="120" y2="180" stroke="#1f6feb" stroke-width="2"/>
+<line x1="340" y1="55" x2="340" y2="180" stroke="#08794e" stroke-width="2"/>
+<line x1="560" y1="55" x2="560" y2="180" stroke="#b45309" stroke-width="2"/>
+<text x="120" y="48" text-anchor="middle" font-size="12" fill="#1f6feb">AttackPlayer</text>
+<text x="340" y="48" text-anchor="middle" font-size="12" fill="#08794e">defer Unlock</text>
+<text x="560" y="48" text-anchor="middle" font-size="12" fill="#b45309">respawn goroutine</text>
+<rect x="126" y="66" width="80" height="26" rx="5" fill="#eef4fa" stroke="#1f6feb"/><text x="166" y="84" text-anchor="middle" font-size="11">Lock 写锁</text>
+<rect x="126" y="102" width="80" height="26" rx="5" fill="#eef4fa" stroke="#1f6feb"/><text x="166" y="120" text-anchor="middle" font-size="11">扣血 / 判死</text>
+<rect x="126" y="138" width="80" height="26" rx="5" fill="#eef4fa" stroke="#1f6feb"/><text x="166" y="156" text-anchor="middle" font-size="11">go respawn</text>
+<path d="M206 151 L552 151" stroke="#b45309" stroke-width="1.5" fill="none" marker-end="url(#a3)"/>
+<rect x="346" y="102" width="80" height="26" rx="5" fill="#eef7f1" stroke="#08794e"/><text x="386" y="120" text-anchor="middle" font-size="11">函数返回即放锁</text>
+<rect x="518" y="166" width="84" height="26" rx="5" fill="#fff7ed" stroke="#b45309"/><text x="560" y="184" text-anchor="middle" font-size="11">5 秒后 Lock</text>
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker></defs>
+<text x="16" y="204" font-size="11" fill="#64748b">若不用 defer 提前释放，5 秒后的 respawn 拿不到写锁 → 死锁；HP 扣成负数要先夹到 0 再广播。</text>
+</svg>
+<figcaption>实验三最关键的并发点：延迟复活会重新加写锁，攻击函数必须先释放锁；race 模式下应当没有 DATA RACE。</figcaption>
+</figure>
+
+<p><strong>三个容易踩的坑。</strong>① <code>server/main.go</code> 文件头注释把 D-1/D-2 写反了，README、TODO 行和自动测试才是准的：D-1 是广播 goroutine，D-2 是 <code>go handleClient(...)</code>；漏掉 <code>go</code>，第二个客户端永远连不进来。② 攻击目标要跳过自己和已死亡的玩家，再按曼哈顿距离 ≤ 攻击范围筛选；HP 扣到 0 以下要先夹到 0，否则客户端会显示 HP=-20。③ 客户端不能用管道喂输入，raw mode 会对 stdin 做 ioctl；自动化驱动要用伪终端。</p>
+<p><strong>race 检查的一个陷阱。</strong>测试脚本把服务器 stderr 缓存在缓冲区里，只有测试失败才打印，所以"全绿"不等于"没有竞争"。要自己用 <code>go run -race ./cmd/server</code> 再打一局看看。另外 9001 端口在 server/client/autotest/runner 四处写死，测试前先确认端口空着，否则连到的是上次没关的旧进程。</p>
 <h2 id="exp4">实验四　多地图多节点协同</h2>
 <p>这个实验把单地图、单节点的世界扩展为由三张地图（green、cave、ruins）和三个逻辑服务节点（node-a、node-b、node-c）组成的分布式战场。每张地图独立维护玩家、NPC、宝物和地图版本，并拥有负责读写的主节点与保存副本的节点。实验要求把一致性哈希、Gossip、2PC、Raft 四大机制融入游戏主流程：地图分片、节点故障、跨节点交易、主从切换都必须通过游戏场景体现出来。</p>
 
@@ -364,6 +539,36 @@ BotCount         = 20</code></pre>
 <li><strong>运行自动测试。</strong>进入 <code>test</code> 目录，macOS/Linux 执行 <code>./run_test.sh</code>。测试不是孤立算法单测，而是从游戏场景进入，共 6 个场景；某个任务没完成时会输出 <code>[Lab3-A1]</code>、<code>[Lab3-C3]</code> 这样的定位信息。</li>
 </ol>
 <div class="ok"><strong>预期结果：</strong>① 官方自动测试 6/6 通过（一致性哈希、Gossip、2PC、Raft、检查点恢复、故障切换全部覆盖）；② 服务器监听 0.0.0.0:9310 后，从另一台机器连入，注册、登录、移动、攻击全流程都能完成，服务器均返回正确状态。若跨机连不上而本机正常，先检查监听地址是否为 0.0.0.0 以及防火墙是否放行 9310 端口。</div>
+<div class="eg"><strong>校验要点。</strong>补全 TODO 后 <code>go build ./...</code> 通过，<code>./run_test.sh</code> 输出 <code>测试完成：通过 6 项，失败 0 项</code>，六组场景全部 PASS。手动跑 <code>admin 状态</code> 看到 node-a 主=[cave]、node-b 主=[green]、node-c 主=[ruins] 且持有 cave 副本；执行 <code>故障 node-a</code> 后 cave 立刻漂到 node-c，gossip 变成 dead；<code>恢复 node-a</code> 后它只重新拿到副本，不抢回主分片。</div>
+<figure>
+<svg viewBox="0 0 680 220" role="img" aria-label="节点故障前后主分片漂移" style="max-width:100%;height:auto">
+<rect width="680" height="220" fill="#fff"/>
+<text x="16" y="24" font-size="13" font-weight="600" fill="#1c2733">执行 admin 故障 node-a 前后（输出节选）</text>
+<g font-size="12" fill="#334155">
+<text x="16" y="58">故障前</text>
+<rect x="88" y="40" width="176" height="30" rx="5" fill="#fee2e2" stroke="#dc2626"/>
+<text x="176" y="60" text-anchor="middle" font-size="11">node-a 主=[cave] gossip=alive</text>
+<rect x="278" y="40" width="176" height="30" rx="5" fill="#eef4fa" stroke="#1f6feb"/>
+<text x="366" y="60" text-anchor="middle" font-size="11">node-b 主=[green]</text>
+<rect x="468" y="40" width="196" height="30" rx="5" fill="#eef7f1" stroke="#08794e"/>
+<text x="566" y="60" text-anchor="middle" font-size="11">node-c 主=[ruins] 副本=[cave]</text>
+<path d="M176 72 L176 96 L566 96 L566 110" stroke="#dc2626" stroke-width="2" fill="none" marker-end="url(#a4)"/>
+<text x="16" y="128">故障后</text>
+<rect x="88" y="112" width="176" height="30" rx="5" fill="#f3f4f6" stroke="#9ca3af"/>
+<text x="176" y="132" text-anchor="middle" font-size="11">node-a 离线 gossip=dead</text>
+<rect x="468" y="112" width="196" height="30" rx="5" fill="#eef7f1" stroke="#08794e"/>
+<text x="566" y="132" text-anchor="middle" font-size="11">node-c 主=[cave ruins]</text>
+</g>
+<defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#dc2626"/></marker></defs>
+<text x="16" y="172" font-size="12" fill="#334155">Gossip 发现 dead → Raft 多数派确认 owner 变更 → cave 主分片漂到副本 node-c；2PC 保证跨节点战利品不丢。</text>
+<text x="16" y="198" font-size="11" fill="#64748b">恢复 node-a 后它只重新拿到副本、不抢回主分片，避免主节点来回抖动。</text>
+</svg>
+<figcaption>实验四故障切换的现象：主分片按副本接管，恢复后不回抢主；自动测试 6/6 通过。</figcaption>
+</figure>
+
+<p><strong>填空分两种手感。</strong><code>*_support.go</code> 里的 A-1～A-4 是真·空函数，一致性哈希、Gossip、2PC、Raft 都要自己写；<code>cluster.go</code> 里的 C-1/C-2/C-3/C-5/C-6 更像"把挡路的 <code>return</code> 挪走"，正确代码就在 stub 下面，别再抄一遍。C-4 却横跨两个文件：<code>checkpointLoop</code> 和 <code>checkpoint_support.go</code> 的 <code>RunCheckpointOnce</code>，只改前者会在测试 5 找不到检查点文件。</p>
+<p><strong>细节与数据残留。</strong>虚拟节点 key 要带节点 ID+序号再排序，<code>Locate</code> 要环形回绕且副本去重；Raft 首条日志 <code>prevLogIndex</code> 是 -1 而不是 0，多数派是 <code>(len(peers)+1)/2+1</code>；2PC 任一 prepare 失败要对已 prepare 的参与者 abort。服务端一启动就写 <code>data/hot/checkpoints/*.json</code>，重跑前用仓库自带的 <code>reset_data.sh</code> 清干净，否则会冒出"用户已存在"或上次的坐标串场。</p>
+<p><strong>跨机时的地址坑。</strong>只有服务端读 <code>LAB3_GATEWAY_ADDR</code>，客户端和管理端仍写死 <code>127.0.0.1:9310</code>：客户端要选"连接指定网关"手填地址，admin 要显式带地址参数。<code>故障</code>/<code>恢复</code> 的参数顺序是"动作 节点名 地址"，<code>状态</code> 是"状态 地址"，写反会报"节点不存在"。</p>
 <h2 id="exp5">实验五　容器编排部署与弹性</h2>
 <p>这个实验把实验四的分布式游戏部署到 Kubernetes。按步骤完成集群准备、镜像构建、YAML 编写、部署验证和故障恢复，记录每一步的输出。先保证功能正确、服务稳定，再比较资源开销，不靠堆叠资源过关。</p>
 
@@ -408,6 +613,33 @@ BotCount         = 20</code></pre>
 </ol>
 <div class="eg"><strong>评分维度参考：</strong>① 空闲时是否发生无意义扩容；② 低压力下是否保持稳定；③ 高压力下能否及时增加容量；④ 扩容和重试后状态是否一致；⑤ Pod 被删除后服务能否恢复；⑥ 资源申请和副本数量是否合理。评分不按绝对性能排序，而是看系统在该有的时候有、不该有的时候不浪费。</div>
 <div class="ok"><strong>预期结果：</strong>① 应用 lab4.yaml 后，六个 Pod（gateway、coordinator、三张地图、redis）全部变为 Running，五个业务 HPA 就位（min=1，max=10）；② 客户端经 节点地址:30910 连入，注册、移动、攻击全部正常；③ 删除 gateway Pod 后，约 15 秒内控制面自动拉起新副本，端口持续可达。若 Pod 卡在 Pending 或 ImagePullBackOff，用 <code>kubectl describe pod</code> 查看事件，多为镜像未导入集群或资源不足。</div>
+<div class="eg"><strong>环境前置。</strong>实验五需要容器运行时 <code>colima</code>（macOS 用系统虚拟化驱动）与 <code>kubectl</code>，用 <code>kind</code> 建单节点集群。按下面步骤装好工具、构建镜像并应用 YAML 后，建集群、构建镜像、HPA 压测与删 Pod 恢复都能逐步复现。若某一步环境缺失，先停下补齐工具，不要把后面的预期结果当成已经看到的现象。</div>
+<figure>
+<svg viewBox="0 0 680 220" role="img" aria-label="实验五部署链路与环境前置" style="max-width:100%;height:auto">
+<rect width="680" height="220" fill="#fff"/>
+<text x="16" y="24" font-size="13" font-weight="600" fill="#1c2733">从代码到集群的链路（绿色 = 需要预先安装的工具）</text>
+<g font-size="11" fill="#1c2733">
+<rect x="14" y="44" width="96" height="36" rx="6" fill="#eef7f1" stroke="#08794e"/><text x="62" y="67" text-anchor="middle">Go 代码</text>
+<rect x="126" y="44" width="96" height="36" rx="6" fill="#eef7f1" stroke="#08794e"/><text x="174" y="60" text-anchor="middle">Docker</text><text x="174" y="75" text-anchor="middle" fill="#08794e">需安装</text>
+<rect x="238" y="44" width="96" height="36" rx="6" fill="#eef7f1" stroke="#08794e"/><text x="286" y="60" text-anchor="middle">colima</text><text x="286" y="75" text-anchor="middle" fill="#08794e">需安装</text>
+<rect x="350" y="44" width="96" height="36" rx="6" fill="#eef7f1" stroke="#08794e"/><text x="398" y="60" text-anchor="middle">kind</text><text x="398" y="75" text-anchor="middle" fill="#08794e">需安装</text>
+<rect x="462" y="44" width="96" height="36" rx="6" fill="#eef7f1" stroke="#08794e"/><text x="510" y="60" text-anchor="middle">kubectl</text><text x="510" y="75" text-anchor="middle" fill="#08794e">需安装</text>
+<rect x="574" y="44" width="92" height="36" rx="6" fill="#f3f4f6" stroke="#9ca3af"/><text x="620" y="67" text-anchor="middle">集群</text>
+</g>
+<g stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#a5)">
+<path d="M110 62 L122 62"/><path d="M222 62 L234 62"/><path d="M334 62 L346 62"/><path d="M446 62 L458 62"/><path d="M558 62 L570 62"/>
+</g>
+<defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#64748b"/></marker></defs>
+<text x="16" y="116" font-size="12" fill="#334155">先在 Lab/Lab4 执行 go build ./... 确认编译通过；test/run-test.sh 需带 autotest 参数，并会询问网关地址。</text>
+<text x="16" y="146" font-size="12" fill="#334155">未在 Lab/Lab4 目录找到 Dockerfile、kind-config.yaml、lab4.yaml、metrics-server.yaml、build_and_load.sh。</text>
+<text x="16" y="176" font-size="11" fill="#64748b">四件工具齐备后，从构建镜像到删 Pod 恢复的整条链路都能按 5.3 节跑通。</text>
+</svg>
+<figcaption>实验五的环境前置：容器运行时与 kubectl 是硬依赖；缺任一项，后面的部署与弹性观察都无法复现。</figcaption>
+</figure>
+
+<p><strong>测试脚本和讲义写法不一致。</strong>实验五的 <code>Lab/Lab4/test</code> 里没有 <code>run_test.sh</code>（下划线），实际是 <code>run-test.sh</code>（连字符），而且必须带参数：<code>./run-test.sh autotest</code> 或 <code>./run-test.sh scoretest</code>。脚本还会检查 <code>LAB4_GATEWAY_ADDR</code>；没设置且无法访问 Kubernetes 时，它会等待输入网关地址或 Kubernetes 主节点公网 IP，此时按提示填入集群地址即可，不是测试失败。</p>
+<p><strong>部署文件要自己准备。</strong>当前 <code>Lab/Lab4</code> 目录里没有 <code>Dockerfile</code>、<code>kind-config.yaml</code>、<code>lab4.yaml</code>、<code>metrics-server.yaml</code>、<code>build_and_load.sh</code>；讲义末尾说"另附"这些文件，与交付目录不一致。上课前先确认文件是否随实验包下发，没有就按 5.3 节的字段要求自己写：多阶段 Dockerfile 用 <code>--build-arg COMPONENT=gateway|coordinator|map</code> 选组件，三张地图共用一个镜像、靠 <code>LAB4_MAP_ID</code> 区分；YAML 里五个业务 Deployment + Redis StatefulSet，gateway 的 Service 用 NodePort 30910。</p>
+<p><strong>验证顺序别跳步。</strong>Pod 全 Running 只说明容器起来了，外部还访问不了，必须再等 Service 就绪，用客户端经 <code>节点地址:30910</code> 注册登录一次。观察弹性时每 30 秒记一次 <code>kubectl get hpa -n lab4</code>，压力结束后继续观察 3 分钟缩容；业务 Pod 缩容要先从就绪检查里摘除、完成排空，Redis 不做水平伸缩。</p>
 <div class="src">
 <p><strong>配图出处：</strong>本文插图取自云计算配套教材第 2、3、4、5 章的教学插图，用于说明通信、并发、分布式与云原生机制。</p>
 <p><strong>实验代码：</strong>五个实验的代码、自动测试脚本与部署文件放在实验代码目录。实验五另附 Dockerfile、kind-config.yaml、lab4.yaml、metrics-server.yaml 和 build_and_load.sh。结果与预期不符时，先回头核对步骤，再检查环境与网络。</p>
