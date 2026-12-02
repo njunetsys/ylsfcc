@@ -66,6 +66,17 @@ pre code{background:none;padding:0}
 <p>建议顺序：先玩实验一的成品，建立对实时对战系统的直观感受；再按实验二到实验五，从最小闭环一步步搭起同样的系统。实验一和实验二形成对照：一个是实时制（每秒数十次广播），一个是回合制（一次输入换一次广播），按实验一末尾的对照表填写四项差异。</p>
 
 <h3 id="env">环境准备：谁跑服务器，谁跑客户端</h3>
+
+<h4>第一步：安装 Go 语言</h4>
+<p>五个实验的服务器和客户端都用 Go 语言编写，填空、编译、运行、测试都要靠 <code>go</code> 命令，没有它一步也走不了。实验一的代码要求 Go 1.25 及以上，实验二至五要求 Go 1.21 及以上；直接装最新版本就能同时满足。代码需要手动填空，用 VS Code 加 Go 插件编辑最方便。</p>
+<ol class="steps">
+<li><strong>下载安装。</strong>浏览器打开 <code>https://golang.google.cn/dl/</code>，下载最新版安装包。Windows 双击 msi 文件，macOS 双击 pkg 文件，一路点「继续」即可。<strong>安装路径不要带中文</strong>，Windows 保持默认的 <code>C:\Go</code> 就行。</li>
+<li><strong>确认装好。</strong>打开终端执行 <code>go version</code>，会看到类似 <code>go version go1.25.0 windows/amd64</code> 的输出；版本号不能低于 1.25，否则实验一编译会失败。再执行 <code>go env</code>，能列出一大串环境变量就说明安装成功。</li>
+<li><strong>配置国内镜像。</strong>执行 <code>go env -w GOPROXY=https://goproxy.cn,direct</code>，再执行 <code>go env GOPROXY</code> 确认输出是刚设置的值。实验一要从网络拉取一个依赖包，不配镜像可能卡在下载。</li>
+<li><strong>准备编辑器。</strong>到 <code>https://code.visualstudio.com/Download</code> 下载 VS Code，安装路径同样不要带中文，安装时勾选「添加到 PATH」。打开 VS Code 后在扩展里搜索并安装 Go 插件，后面的代码填空都在这个编辑器里完成。</li>
+</ol>
+
+<h4>第二步：确定分工</h4>
 <p>每个实验都分成两种角色：<strong>服务器</strong>负责裁决状态，<strong>客户端</strong>负责提交操作和显示结果。两台电脑时一人盯服务器终端、一人操作客户端；<strong>服务器终端从启动到结束都不能关闭</strong>，关掉就等于服务器下线。只有一台电脑时，一个人同时扮演两种角色，靠多开窗口或虚拟机实现。</p>
 <table>
 <tr><th>方式</th><th>机器安排</th><th>你看到的样子</th><th>适用范围</th></tr>
@@ -134,7 +145,7 @@ pre code{background:none;padding:0}
 <ol class="steps">
 <li><strong>获取代码。</strong>执行 <code>git clone https://ghfast.top/https://github.com/sonpython/slether.git</code>。若网络通畅，也可以直接克隆 <code>https://github.com/sonpython/slether.git</code>。服务端在 <code>server/</code>，客户端在 <code>client/</code>。</li>
 <li><strong>调整 AI 玩家数（建议先做）。</strong>用文本编辑器打开 <code>server/config.go</code>，第 83 行 <code>BotCount = 50</code> 改成 <code>BotCount = 12</code>，保存后重新执行下一步的 <code>go build</code> 才会生效。场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素；按面积平均，50 个机器人分散在场地里时，屏幕内平均只有 0.2 个，改成 12 个则不到 0.05 个。改数量主要影响小地图上的点数和排行榜的竞争强度，屏幕上同时出现的蛇不会明显增减。做完一次改回 50，比较两种设置下小地图与排行榜的差异。</li>
-<li><strong>编译服务端。</strong>进入 <code>server/</code> 执行 <code>go build -o slether_server .</code>，得到一个零依赖的单二进制。</li>
+<li><strong>编译服务端。</strong>先执行 <code>go version</code> 确认版本不低于 1.25（低于 1.25 会报版本错误，回到环境准备重装）。然后进入 <code>server/</code> 执行 <code>go build -o slether_server .</code>，得到服务端程序。首次编译会联网下载 <code>github.com/google/uuid</code> 依赖，没有镜像时可能卡住，按环境准备配置 <code>GOPROXY</code> 后重试。</li>
 <li><strong>启动服务。</strong>macOS/Linux 执行 <code>SLETHER_STATIC_DIR=../client ./slether_server</code>；Windows PowerShell 先执行 <code>$env:SLETHER_STATIC_DIR="../client"</code>，再执行 <code>.\slether_server.exe</code>。必须指定静态目录环境变量，否则页面返回 404。服务监听 8080 端口，同时提供 WebSocket 与静态页面。</li>
 <li><strong>浏览器游玩。</strong>打开 <code>http://127.0.0.1:8080</code>，输入名字进入。鼠标控制方向，按住加速（消耗长度）。场内已有 AI 玩家，单人即可开局。观察右上角排行榜与右下角小地图。</li>
 <li><strong>多开观察同步。</strong>再开一个浏览器标签页连接同一服务器，控制第二条蛇。记录两条蛇的画面是否一致，并写出服务器快照如何让两个客户端收敛到同一状态。</li>
