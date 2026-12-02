@@ -63,10 +63,45 @@ pre code{background:none;padding:0}
 <tr><td>实验四</td><td>多地图多节点协同</td><td>一致性哈希、Gossip、2PC、Raft</td><td>分布式系统</td></tr>
 <tr><td>实验五</td><td>容器编排部署与弹性</td><td>容器、声明式编排、HPA 反馈闭环</td><td>云原生</td></tr>
 </table>
-<p>建议顺序：先玩实验一的成品，建立对实时对战系统的直观感受；再按实验二到实验五，从最小闭环一步步搭起同样的系统。实验一和实验二形成对照：一个是实时制（每秒数十次广播），一个是回合制（一次输入换一次广播），读完两者就能理解状态同步的两种典型形态。</p>
-<div class="ok"><strong>环境准备：</strong>实验二到实验四需要同一局域网内的两台机器（macOS 与 Windows 均可），一台跑服务器，一台跑客户端。只有一台机器时，用两个终端分别启动也能完成大部分内容，跨机效果会打折扣。实验五需要一台能建 Kubernetes 集群的机器，按实验五的命令建单节点 kind 集群即可。每一步做完都对照实验末尾的预期结果，不符就回查上一步。</div>
+<p>建议顺序：先玩实验一的成品，建立对实时对战系统的直观感受；再按实验二到实验五，从最小闭环一步步搭起同样的系统。实验一和实验二形成对照：一个是实时制（每秒数十次广播），一个是回合制（一次输入换一次广播），按实验一末尾的对照表填写四项差异。</p>
+
+<h3 id="env">环境准备：谁跑服务器，谁跑客户端</h3>
+<p>每个实验都分成两种角色：<strong>服务器</strong>负责裁决状态，<strong>客户端</strong>负责提交操作和显示结果。两台电脑时一人盯服务器终端、一人操作客户端；<strong>服务器终端从启动到结束都不能关闭</strong>，关掉就等于服务器下线。只有一台电脑时，一个人同时扮演两种角色，靠多开窗口或虚拟机实现。</p>
+<table>
+<tr><th>方式</th><th>机器安排</th><th>你看到的样子</th><th>适用范围</th></tr>
+<tr><td>两台电脑（推荐）</td><td>A 机跑服务器，B 机跑客户端，两机连同一个局域网</td><td>A 机一个终端窗口，B 机一个浏览器标签或客户端终端</td><td>五个实验全部</td></tr>
+<tr><td>一台电脑，多开窗口</td><td>服务器与客户端都在本机，用不同窗口</td><td>终端 1 跑服务器，浏览器标签或终端 2、3 跑客户端</td><td>五个实验全部；网络地址填 <code>127.0.0.1</code></td></tr>
+<tr><td>一台电脑加虚拟机</td><td>虚拟机跑服务器，宿主机跑客户端，也可反过来</td><td>虚拟机窗口一个终端，宿主机一个终端或浏览器</td><td>想保留真实跨机网络时</td></tr>
+</table>
+
+<h4>两台电脑：先确认能互通</h4>
+<ol class="steps">
+<li><strong>在服务器机器上查 IP。</strong>Windows 按 Win+R 输入 <code>cmd</code> 打开命令提示符，执行 <code>ipconfig</code>，记下「IPv4 地址」；macOS 打开「终端」执行 <code>ifconfig</code>，找 <code>inet</code> 后面的地址；Linux 执行 <code>ip addr</code>。记下的地址在下文记作「服务器 IP」。</li>
+<li><strong>在客户端机器上试连通。</strong>执行 <code>ping 服务器IP</code>（Windows、macOS、Linux 命令相同）。能收到回复再继续；不通就检查两台机器是否连同一个 Wi-Fi、是否开启了访客网络隔离，以及防火墙是否拦截。</li>
+<li><strong>分工。</strong>服务器操作者守住终端 1，客户端操作者在自己机器上开客户端。出现异常时，先看服务器终端的日志，再看客户端窗口的报错。</li>
+</ol>
+
+<h4>只有一台电脑：多开窗口，不需要虚拟机</h4>
+<p>本机同时扮演两台机器。做法是：<strong>开一个终端跑服务器，这个窗口从开始到结束都不关</strong>；另开浏览器标签或终端跑客户端。所有客户端地址都填 <code>127.0.0.1</code>，不用查 IP。下面是一台电脑做实验一时的实际窗口安排：</p>
+<table>
+<tr><th>窗口</th><th>窗口里显示什么</th><th>你要做的动作</th></tr>
+<tr><td>终端 1（服务器）</td><td><code>$ cd slether/server</code><br><code>$ go build -o slether_server .</code><br><code>$ SLETHER_STATIC_DIR=../client ./slether_server</code><br><code>server listening on :8080 (circular world r=10500)</code></td><td>保持打开，不要按 Ctrl+C</td></tr>
+<tr><td>浏览器标签 1（客户端 A）</td><td>地址栏 <code>http://127.0.0.1:8080</code>，显示游戏画面</td><td>输入名字进入</td></tr>
+<tr><td>浏览器标签 2（客户端 B）</td><td>同一个地址，另一个名字</td><td>同时操作，观察两个画面是否一致</td></tr>
+</table>
+<p>实验二、三、四把浏览器标签换成命令行客户端：终端 1 执行 <code>go run ./cmd/server</code>，终端 2、3 各执行一次 <code>go run ./cmd/client</code>。服务器和客户端要进入同一个 <code>student</code> 目录，客户端地址保持默认的 <code>localhost</code> 即可。开终端的方法：Windows 按 Win+R 输入 <code>powershell</code>，macOS 打开「终端」应用，Linux 按 Ctrl+Alt+T。</p>
+
+<h4>只有一台电脑：用虚拟机模拟两台机器</h4>
+<p>想观察真实跨机网络，又只有一台电脑，就在本机装一台虚拟机。Windows 用 VirtualBox，macOS 用 UTM（均免费），新建一台 Ubuntu 虚拟机。<strong>网卡必须选「桥接模式」</strong>，虚拟机才会拿到和宿主机同一网段的独立 IP；默认的 NAT 模式外部无法访问虚拟机里的服务器。</p>
+<ol class="steps">
+<li>启动虚拟机，按 Ctrl+Alt+T 打开终端，出现 <code>$</code> 提示符后就能输入命令。在虚拟机里执行 <code>ip addr</code> 查到它的 IP。</li>
+<li>在宿主机查 IP：Windows 用 <code>ipconfig</code>，macOS 用 <code>ifconfig</code>。两个地址应当只有最后一段不同。</li>
+<li>两边互相 <code>ping 对方IP</code>，通了之后把服务器放在虚拟机里、客户端放在宿主机（反过来也行），按前面「两台电脑」的方式填写服务器 IP。</li>
+<li>Go 和 Git 要在虚拟机里另装一份，代码用 <code>git clone</code> 分别拉两份，不依赖宿主机与虚拟机共享目录。</li>
+</ol>
+<div class="ok"><strong>实验五：</strong>只需要一台电脑，按实验五的步骤建单节点 kind 集群，不需要第二台机器或虚拟机。每一步做完都对照实验末尾的预期结果，不符就回查上一步。</div>
 <h2 id="exp1">实验一　实时对战：Slether</h2>
-<p>Slether 是一个贪吃蛇类实时对战游戏：玩家控制一条蛇在场地中游动，吃食物变长，撞到别的蛇身体会死亡并掉落食物，按住可以消耗长度加速。服务端是一个零依赖的单二进制程序，客户端是浏览器页面，场内自带 50 个 AI 玩家，单人也能开局。先启动它，再按步骤观察服务器快照如何让多个浏览器看到同一份状态。</p>
+<p>Slether 是一个贪吃蛇类实时对战游戏：玩家控制一条蛇在场地中游动，吃食物变长，撞到别的蛇身体会死亡并掉落食物，按住可以消耗长度加速。服务端是一个零依赖的单二进制程序，客户端是浏览器页面，场内默认有 50 个 AI 玩家，单人也能开局。先启动它，再按步骤观察服务器快照如何让多个浏览器看到同一份状态。</p>
 
 <h3>1.1　机制讲解：实时制如何保持一致</h3>
 
@@ -91,22 +126,55 @@ pre code{background:none;padding:0}
 <tr><td>世界状态与锁</td><td><code>server/world.go</code></td><td>读写锁保护蛇与食物集合</td></tr>
 <tr><td>空间索引</td><td><code>server/spatial_grid.go</code></td><td>空间哈希网格，常数时间碰撞与邻近查询</td></tr>
 <tr><td>感兴趣区域过滤</td><td><code>server/world.go</code> 的 <code>SnakesInViewport</code> / <code>FoodInViewport</code></td><td>只发当前视口内的实体</td></tr>
-<tr><td>AI 玩家</td><td><code>server/bot.go</code></td><td>50 个机器人，逃跑、追击、觅食、游荡四级决策</td></tr>
+<tr><td>AI 玩家</td><td><code>server/bot.go</code>、<code>server/config.go</code> 的 <code>BotCount</code></td><td>默认 50 个机器人，逃跑、追击、觅食、游荡四级决策；数量可改</td></tr>
 <tr><td>连接管理与限流</td><td><code>server/connection.go</code> 的 <code>ConnManager</code>、<code>server/main.go</code> 的 <code>ipRateLimiter</code></td><td>读写锁保护的连接集合；每 IP 30 秒冷却</td></tr>
 </table>
 
 <h3>1.3　实验步骤</h3>
 <ol class="steps">
 <li><strong>获取代码。</strong>执行 <code>git clone https://ghfast.top/https://github.com/sonpython/slether.git</code>。若网络通畅，也可以直接克隆 <code>https://github.com/sonpython/slether.git</code>。服务端在 <code>server/</code>，客户端在 <code>client/</code>。</li>
+<li><strong>把 AI 玩家数调小（建议先做）。</strong>用文本编辑器打开 <code>server/config.go</code>，第 83 行 <code>BotCount = 50</code> 改成 <code>BotCount = 12</code>，保存。场地直径约 21000 像素，一个浏览器视口只有 1536×864 像素，50 个机器人分散开后屏幕内平均看不到 1 个；排行榜只显示前 10 名，名单偏长反而妨碍观察自己的蛇。12 个足够让场地不空。改完必须重新编译才会生效，之后可以改回 50 比较两种设置。</li>
 <li><strong>编译服务端。</strong>进入 <code>server/</code> 执行 <code>go build -o slether_server .</code>，得到一个零依赖的单二进制。</li>
 <li><strong>启动服务。</strong>macOS/Linux 执行 <code>SLETHER_STATIC_DIR=../client ./slether_server</code>；Windows PowerShell 先执行 <code>$env:SLETHER_STATIC_DIR="../client"</code>，再执行 <code>.\slether_server.exe</code>。必须指定静态目录环境变量，否则页面返回 404。服务监听 8080 端口，同时提供 WebSocket 与静态页面。</li>
-<li><strong>浏览器游玩。</strong>打开 <code>http://127.0.0.1:8080</code>，输入名字进入。鼠标控制方向，按住加速（消耗长度）。场内已有 50 个 AI 玩家，单人即可开局。观察右上角排行榜与右下角小地图。</li>
+<li><strong>浏览器游玩。</strong>打开 <code>http://127.0.0.1:8080</code>，输入名字进入。鼠标控制方向，按住加速（消耗长度）。场内已有 AI 玩家，单人即可开局。观察右上角排行榜与右下角小地图。</li>
 <li><strong>多开观察同步。</strong>再开一个浏览器标签页连接同一服务器，控制第二条蛇。记录两条蛇的画面是否一致，并写出服务器快照如何让两个客户端收敛到同一状态。</li>
 <li><strong>阅读关键代码。</strong>按上表依次读 <code>connection.go</code>（通信）、<code>protocol.go</code>（协议）、<code>game_loop.go</code>（权威推进）、<code>world.go</code>（状态与锁）、<code>spatial_grid.go</code>（空间索引）。重点看 <code>tick</code> 函数每个节拍做了哪些事。</li>
 <li><strong>压测找拐点（选做）。</strong>用脚本发起大量并发 WebSocket 连接，逐步增加玩家数，记录服务器 CPU、内存与单节拍耗时，找出节拍超过 50 毫秒时的玩家数，并判断瓶颈在 CPU 还是带宽。</li>
 <li><strong>对照实验二。</strong>把 Slether 的实时制与实验二的回合制并列，填写一张对照表：通信协议、消息频率、状态推进方式、一致性保证手段各有什么不同。</li>
 </ol>
 <div class="ok"><strong>预期结果：</strong>服务日志出现 <code>game loop started at 20 ticks/sec</code>；页面返回 HTTP 200；WebSocket 握手返回 101 Switching Protocols 并持续收到游戏帧；局域网内另一台机器访问同一地址同样返回 HTTP 200 并可游玩。若页面返回 404，先检查是否设置了静态目录环境变量。</div>
+
+<h3>1.4　备选方案：Slether 跑不起来时</h3>
+<p>编译失败、页面打不开或者网络受限时，不必卡在这里。下面两条路线都能继续后面的实验，观察点不变：状态由谁修改、消息怎么送达、客户端如何收敛到同一状态。</p>
+
+<h4>路线一：改用实验二的联机对战程序</h4>
+<p>这份代码在实验二里还要补全，现在可以直接拿现成版本玩一局，把上面几个观察点提前做完。</p>
+<ol class="steps">
+<li>进入 <code>Lab/Lab1/student</code>，执行 <code>go build ./...</code>，确认没有编译错误。</li>
+<li>在终端 1 执行 <code>go run ./cmd/server</code>，服务器监听 9000 端口，这个窗口保持打开。</li>
+<li>另开终端 2、终端 3，各执行一次 <code>go run ./cmd/client</code>。输入名字进入战场，相向移动，靠近后按 f 攻击，把对方生命值打到 0。</li>
+<li>一台电脑时三个终端都使用默认的 <code>localhost:9000</code>；两台电脑时把 <code>cmd/client/main.go</code> 里的 <code>serverAddr</code> 改成服务器 IP。</li>
+<li>记录三件事：客户端发给服务器的是什么、胜负在哪里裁决、关闭一个客户端后另一个得到什么结果。</li>
+</ol>
+
+<h4>路线二：让 AI 现场生成一个最小对战游戏</h4>
+<p>把下面这段话原样贴给任一 AI 编程助手，它会给出两个 Go 源文件。按提示保存、编译、运行即可。</p>
+<pre><code>用 Go 标准库写一个双人 TCP 对战小游戏，不要使用任何第三方包。
+服务器监听 0.0.0.0:9000，客户端每行发送一条 JSON 消息。
+消息只有三种：{"op":"join","name":"..."}、{"op":"move","x":1,"y":0}、{"op":"attack"}。
+服务器为每个连接分配 id，维护两名玩家的坐标和血量。血量初始 100，
+攻击命中距离 20 以内的对手并扣 10 点，血量归零即判定胜负。
+服务器是唯一的裁决者：客户端只上报操作意图，不接受客户端自报血量或得分。
+服务器每次状态变化后把两名玩家的坐标、血量和胜负状态广播给所有连接。
+请输出 server/main.go 和 client/main.go 两个完整文件，并给出编译和运行命令。
+如果修改后出现编译或运行错误，把完整错误信息发给我，由你继续修正。</code></pre>
+<ol class="steps">
+<li>新建目录，执行 <code>go mod init battle</code>，把生成的代码分别保存为 <code>server/main.go</code> 和 <code>client/main.go</code>。</li>
+<li>执行 <code>go build ./...</code>；有报错就把完整报错贴回 AI，让它改到能编译为止。</li>
+<li>按环境准备里的窗口安排，开一个服务器终端、两个客户端终端，客户端地址填 <code>127.0.0.1:9000</code>。</li>
+<li>两名玩家移动、攻击，确认两个客户端显示的血量一致；关闭一个客户端，另一个应当获胜。</li>
+</ol>
+<p>走备选路线时，1.3 节最后那张对照表照填：通信协议、消息频率、状态推进方式、一致性保证手段。实现细节不同，机制结论相同。</p>
 <h2 id="exp2">实验二　双人联机网络闭环</h2>
 <p>这个实验构造一个最小但完整的客户端/服务器系统：两个玩家分别运行客户端，通过 TCP 连接同一个游戏服务器。客户端读取玩家的移动、攻击和使用药水等操作，把这些操作编码成消息发送给服务器；服务器为玩家分配身份，维护坐标、生命值和回合状态，检查移动是否越界、攻击距离是否合法，再把更新后的状态发送给双方。实验要回答两个问题：<strong>两台机器的通信如何建立，两端的状态如何保持一致</strong>。</p>
 
