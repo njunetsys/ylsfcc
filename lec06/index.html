@@ -1422,88 +1422,83 @@
 
 <h3 id="s71"><span class="sec-no">7.1</span>云游戏、云电脑和游戏服务器差在哪</h3>
 <p>2026 年 11 月，米哈游新作《崩坏：因缘精灵》开启云游戏技术测试，评论区先问起一个更基础的问题：云游戏和云电脑到底是不是一回事。两个词都带“云”，一个卖的是云上渲染出来的一路画面，一个卖的是云上的一整台桌面。本章的 WARDOGS 讲的是第三种东西：为一场百人对局记住状态、分配房间的游戏服务器。三者常被混为一谈，先把各自管什么分清楚，后面的排队、分配与扩容才不会看错对象。</p>
-<h4>云游戏是什么？</h4>
+<h4>云游戏：画面在云上渲染</h4>
 <p>云游戏把游戏进程和显卡渲染放在机房，云端把每一帧压成视频送到玩家的手机、电视或盒子上，玩家按手柄、键鼠，操作再传回云端。本地终端只负责解码，所以不用配好显卡；画面清不清楚、操作跟不跟手，取决于网络。它和本章的游戏服务器都用“游戏”两个字，一个管送到眼前的画面，一个管同一局里所有人共享的状态。</p>
-<h4>云电脑是什么？</h4>
+<h4>云电脑：一整台桌面在云上</h4>
 <p>云端开出来的是一台带完整操作系统的虚拟机，软件、文件、桌面都在云上。面前任何一块屏幕都只是它的显示器，断开后重新连上，桌面还停在原处。它适合本地配置不够、或者在多台设备之间换着用的场景，扩容的单位是一台台桌面。</p>
-<h4>本章的游戏服务器又是什么？</h4>
+<h4>游戏服务器：只记住这一局</h4>
 <p>百人对战的画面由每个玩家自己的客户端渲染，服务器只跑规则和状态：哪面墙被炸开、车停在哪、每个人还剩多少钱、谁和谁在同一局。它收上来的是操作，发回去的是结果，本地看到什么由客户端自己画。图 7-1 把三者的云端、本地与扩容对象并排放在一起。</p>
-<div class="fig" data-figkey="fig-7-1"><svg viewBox="0 0 1040 640" width="100%" role="img" aria-label="云游戏、云电脑与游戏服务器三者分工对比：云游戏和云电脑把画面送到本地，本章的游戏服务器只同步一局的状态">
+<div class="fig" data-figkey="fig-7-1"><svg viewBox="0 0 920 530" width="100%" role="img" aria-label="云游戏、云电脑与游戏服务器三者分工对比：云游戏和云电脑把画面送到本地，本章的游戏服务器只同步一局的状态">
   <defs>
-    <marker id="ch7ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#9a8f7e"/></marker>
+    <marker id="ch7ar" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,1 L8,4.5 L0,8 z" fill="#b9c6d8"/></marker>
     <style>
-      .ttl{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:27px;font-weight:700;fill:#1f2733}
-      .kicker{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:15px;font-weight:700;letter-spacing:2px;fill:#8a6d3b}
-      .ct{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:23px;font-weight:700;fill:#1f2733}
-      .cs{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;fill:#5c6a7e}
-      .lb{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;font-weight:700;fill:#8a6d3b}
-      .tx{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:15px;fill:#26303d}
-      .sm{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;fill:#6b7789}
-      .bt{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:15px;font-weight:600;fill:#4a3b22}
+      .t0{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:22px;font-weight:700;fill:#1f2733}
+      .st{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;fill:#5a6a80}
+      .ct{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:20px;font-weight:700;fill:#1f2733}
+      .cs{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:14px;fill:#5a6a80}
+      .lb{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13px;font-weight:700;fill:#2f6fd0}
+      .tx{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:15px;fill:#1f2733}
+      .sm{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:13.5px;fill:#5a6a80}
+      .bt{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;font-size:15px;font-weight:600;fill:#1f2733}
     </style>
   </defs>
-  <rect x="0" y="0" width="1040" height="640" fill="#fbfaf7"/>
-  <text x="40" y="40" class="kicker">先分清三种“云上跑的电脑”</text>
-  <text x="40" y="78" class="ttl">同样连着云，云游戏、云电脑和本章的游戏服务器差在哪</text>
+  <text x="28" y="32" class="t0">云游戏、云电脑和本章的游戏服务器，差在哪</text>
+  <text x="28" y="54" class="st">同样连着云：云端跑的东西、本地看到的画面、扩容的单位各不相同</text>
 
   <!-- card 1 -->
-  <rect x="40" y="104" width="300" height="400" rx="14" fill="#ffffff" stroke="#e2e4e8" stroke-width="1.5"/>
-  <rect x="64" y="126" width="34" height="5" rx="2.5" fill="#3e7cb8"/>
-  <text x="64" y="164" class="ct">云游戏</text>
-  <text x="64" y="188" class="cs">画面在云里渲染，手上只收画面</text>
-  <rect x="64" y="210" width="252" height="62" rx="10" fill="#eaf2fb" stroke="#a9c4e3" stroke-width="1.2"/>
-  <text x="78" y="235" class="lb">云端</text>
-  <text x="78" y="258" class="tx">游戏进程 + GPU 渲染</text>
-  <line x1="190" y1="276" x2="190" y2="304" stroke="#9a8f7e" stroke-width="1.6" marker-end="url(#ch7ar)"/>
-  <text x="200" y="296" class="sm">视频流↓ 操作↑</text>
-  <rect x="64" y="310" width="252" height="58" rx="10" fill="#f6f4ef" stroke="#ded7c9" stroke-width="1.2"/>
-  <text x="78" y="334" class="lb">本地</text>
-  <text x="78" y="356" class="tx">手机、电视、盒子解码，不发烫</text>
-  <text x="64" y="400" class="sm">谁在扩容：GPU 渲染节点</text>
-  <text x="64" y="424" class="sm">一局结束，云端资源就释放</text>
-  <rect x="64" y="448" width="252" height="36" rx="8" fill="#f4f1ea"/>
-  <text x="78" y="471" class="bt">记住：本地省显卡，网络要跟上</text>
+  <rect x="28" y="72" width="268" height="366" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/>
+  <text x="44" y="106" class="ct">云游戏</text>
+  <text x="44" y="128" class="cs">画面在云上，手上只收画面</text>
+  <rect x="44" y="144" width="236" height="70" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/>
+  <text x="60" y="166" class="lb">云端</text>
+  <text x="60" y="190" class="tx">游戏进程 + GPU 渲染</text>
+  <line x1="162" y1="218" x2="162" y2="244" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ch7ar)"/>
+  <text x="178" y="236" class="sm">画面↓ 操作↑</text>
+  <rect x="44" y="250" width="236" height="58" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/>
+  <text x="60" y="272" class="lb">本地</text>
+  <text x="60" y="293" class="tx">手机、电视、盒子只解码</text>
+  <text x="44" y="334" class="sm">扩容单位：GPU 渲染节点</text>
+  <text x="44" y="354" class="sm">一局结束，云端资源就释放</text>
+  <rect x="44" y="376" width="236" height="42" rx="6" fill="#eaf1fc"/>
+  <text x="60" y="402" class="bt">记住：本地省显卡，网络要稳</text>
 
   <!-- card 2 -->
-  <rect x="370" y="104" width="300" height="400" rx="14" fill="#ffffff" stroke="#e2e4e8" stroke-width="1.5"/>
-  <rect x="394" y="126" width="34" height="5" rx="2.5" fill="#3f8f6f"/>
-  <text x="394" y="164" class="ct">云电脑</text>
-  <text x="394" y="188" class="cs">云端租给你的是一整台桌面</text>
-  <rect x="394" y="210" width="252" height="62" rx="10" fill="#eaf5ef" stroke="#a9ceb9" stroke-width="1.2"/>
-  <text x="408" y="235" class="lb">云端</text>
-  <text x="408" y="258" class="tx">完整桌面，软件和文件都在</text>
-  <line x1="520" y1="276" x2="520" y2="304" stroke="#9a8f7e" stroke-width="1.6" marker-end="url(#ch7ar)"/>
-  <text x="530" y="296" class="sm">桌面↓ 键鼠↑</text>
-  <rect x="394" y="310" width="252" height="58" rx="10" fill="#f6f4ef" stroke="#ded7c9" stroke-width="1.2"/>
-  <text x="408" y="334" class="lb">本地</text>
-  <text x="408" y="356" class="tx">任意终端当屏幕，换设备接着用</text>
-  <text x="394" y="400" class="sm">谁在扩容：一台台桌面虚拟机</text>
-  <text x="394" y="424" class="sm">断线重连，桌面还停在原处</text>
-  <rect x="394" y="448" width="252" height="36" rx="8" fill="#f4f1ea"/>
-  <text x="408" y="471" class="bt">记住：桌面在云上，屏幕在手边</text>
+  <rect x="326" y="72" width="268" height="366" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/>
+  <text x="342" y="106" class="ct">云电脑</text>
+  <text x="342" y="128" class="cs">一整台桌面在云上</text>
+  <rect x="342" y="144" width="236" height="70" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/>
+  <text x="358" y="166" class="lb">云端</text>
+  <text x="358" y="190" class="tx">完整桌面、软件和文件</text>
+  <line x1="460" y1="218" x2="460" y2="244" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ch7ar)"/>
+  <text x="476" y="236" class="sm">桌面↓ 键鼠↑</text>
+  <rect x="342" y="250" width="236" height="58" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/>
+  <text x="358" y="272" class="lb">本地</text>
+  <text x="358" y="293" class="tx">任意终端当显示器</text>
+  <text x="342" y="334" class="sm">扩容单位：桌面虚拟机</text>
+  <text x="342" y="354" class="sm">断线重连，桌面还在原处</text>
+  <rect x="342" y="376" width="236" height="42" rx="6" fill="#eaf1fc"/>
+  <text x="358" y="402" class="bt">记住：桌面在云端，屏幕在手边</text>
 
   <!-- card 3 -->
-  <rect x="700" y="104" width="300" height="400" rx="14" fill="#ffffff" stroke="#c9a25e" stroke-width="2"/>
-  <rect x="724" y="126" width="34" height="5" rx="2.5" fill="#b3772a"/>
-  <text x="724" y="164" class="ct">游戏服务器（本章）</text>
-  <text x="724" y="188" class="cs">一局的状态在云上，客户端各自画</text>
-  <rect x="724" y="210" width="252" height="62" rx="10" fill="#fbf1e1" stroke="#d9b77e" stroke-width="1.2"/>
-  <text x="738" y="235" class="lb">云端</text>
-  <text x="738" y="258" class="tx">记住墙、车、位置和钱</text>
-  <line x1="850" y1="276" x2="850" y2="304" stroke="#9a8f7e" stroke-width="1.6" marker-end="url(#ch7ar)"/>
-  <text x="860" y="296" class="sm">操作↑ 状态↓</text>
-  <rect x="724" y="310" width="252" height="58" rx="10" fill="#f6f4ef" stroke="#ded7c9" stroke-width="1.2"/>
-  <text x="738" y="334" class="lb">本地</text>
-  <text x="738" y="356" class="tx">各客户端自己画看到的画面</text>
-  <text x="724" y="400" class="sm">谁在扩容：一局一个进程，按局按人</text>
-  <text x="724" y="424" class="sm">瓶颈常在启动速度与同时在线人数</text>
-  <rect x="724" y="448" width="252" height="36" rx="8" fill="#f4ece0"/>
-  <text x="738" y="471" class="bt">记住：不送画面，只同步这一局</text>
+  <rect x="624" y="72" width="268" height="366" rx="8" fill="#f2f5fa" stroke="#2f6fd0" stroke-width="1.8"/>
+  <text x="640" y="106" class="ct">游戏服务器（本章）</text>
+  <text x="640" y="128" class="cs">只记一局，不送画面</text>
+  <rect x="640" y="144" width="236" height="70" rx="6" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/>
+  <text x="656" y="166" class="lb">云端</text>
+  <text x="656" y="190" class="tx">墙、车、位置和钱</text>
+  <line x1="758" y1="218" x2="758" y2="244" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ch7ar)"/>
+  <text x="774" y="236" class="sm">操作↑ 状态↓</text>
+  <rect x="640" y="250" width="236" height="58" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/>
+  <text x="656" y="272" class="lb">本地</text>
+  <text x="656" y="293" class="tx">客户端各自画自己的画面</text>
+  <text x="640" y="334" class="sm">扩容单位：对局进程</text>
+  <text x="640" y="354" class="sm">瓶颈在启动速度与在线人数</text>
+  <rect x="640" y="376" width="236" height="42" rx="6" fill="#dceafc"/>
+  <text x="656" y="402" class="bt">记住：不送画面，只同步一局</text>
 
   <!-- bottom -->
-  <rect x="40" y="536" width="960" height="68" rx="12" fill="#2c3238"/>
-  <text x="64" y="566" class="bt" style="fill:#f3d9a4;font-size:15px">选择之前，先确认要的是什么</text>
-  <text x="64" y="590" style="font-family:'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;font-size:15px;fill:#e9e4d9">要画面用云游戏，要完整桌面用云电脑；本章讲第三种：开服夜三十万人排队，排的是进一局的空位。</text>
+  <rect x="28" y="456" width="864" height="50" rx="8" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/>
+  <text x="46" y="487" class="tx">先确认要的是什么：画面用云游戏，桌面用云电脑，同一局对战靠的是游戏服务器。本章讲第三种。</text>
 </svg><div class="cap">图 7-1 云游戏、云电脑与游戏服务器的分工对比：前两者的画面来自云端，游戏服务器只同步一局的状态。（来源：本图依据乾云电脑《云游戏和云电脑到底有什么区别？》（2026-11-23，https://mp.weixin.qq.com/s/BK4nPR4J1s9qakQa_NKktA ）的对比思路与本章 WARDOGS 案例整理绘制，非官方原图）</div></div>
 <p>那篇文章末尾有一句很实用的提醒：选择之前，先确认需求。放到这里同样成立：需要画面用云游戏，需要完整桌面用云电脑，要和一群人在同一局里对战，靠的是游戏服务器。本章只讲第三种，它的难处不在显卡，而在一局一个进程、三十万人同时涌来时，位置从哪里来、队怎么排。</p>
 <h3 id="s72"><span class="sec-no">7.2</span>这件事原来是怎么做的</h3>
@@ -1745,14 +1740,12 @@
 
 <h3 id="s75"><span class="sec-no">7.5</span>什么样的场景适合走这条路</h3>
 
-<p>把这一夜抽出来看，能得到五条判断。它们不依赖具体某家云、某个组件，只看负载的形状和失败的代价。逐条对照自己的业务，就能落到图 7-7 的路径上。</p>
-<div class="keypoints">
-<div class="kp"><div class="t">01　入口有没有别人的闸门？</div><div class="d">平台票据、短信验证、支付网关、应用商店审核都在自己机器外面，额度不随机器数增长。有这类环节，入口就必须能挡人。</div></div>
-<div class="kp"><div class="t">02　换一台机器会不会丢东西？</div><div class="d">会丢，就是独占会话，容量按“会话数 × 单会话资源”算；不会丢，就是无状态请求，按每秒请求数算。两种算法差一个数量级。</div></div>
-<div class="kp"><div class="t">03　峰值是均值的几倍？</div><div class="d">开服日三十四万、三天后四十二万都不是平峰的量。比值越大，越该用预热池加自动扩容，而不是按峰值常备机器。</div></div>
-<div class="kp"><div class="t">04　等待能不能被接受？</div><div class="d">能等的场景可以用排队换成本；开场哨、拍卖落槌、秒杀开始不能等，让用户等一分钟等于流失，只能预留余量。</div></div>
-<div class="kp"><div class="t">05　扩容要花多长时间？</div><div class="d">自动扩容 30 秒一次，开机与镜像预热还要几十秒，一个会话从请求到可用常在分钟级。业务只允许等十秒，这条路就不成立，得改成预置容量或更粗的调度粒度。</div></div>
-</div>
+<p>把这一夜抽出来看，能得到五条判断。它们不依赖具体某家云、某个组件，只看负载的形状和失败的代价；逐条对照自己的业务，就能落到图 7-7 的路径上。</p>
+<p>第一条，入口有没有别人的闸门。平台票据、短信验证、支付网关、应用商店审核都在自己机器外面，额度不随机器数增长；有这类环节，入口就必须能挡人。</p>
+<p>第二条，换一台机器会不会丢东西。会丢，就是独占会话，容量按“会话数 × 单会话资源”算；不会丢，就是无状态请求，按每秒请求数算。两种算法差一个数量级。</p>
+<p>第三条，峰值是均值的几倍。开服日三十四万、三天后四十二万都不是平峰的量；比值越大，越该用预热池加自动扩容，而不是按峰值常备机器。</p>
+<p>第四条，等待能不能被接受。能等的场景可以用排队换成本；开场哨、拍卖落槌、秒杀开始不能等，让用户等一分钟等于流失，只能预留余量。</p>
+<p>第五条，扩容要花多长时间。自动扩容 30 秒一次，开机与镜像预热还要几十秒，一个会话从请求到可用常在分钟级；业务只允许等十秒，这条路就不成立，得改成预置容量或更粗的调度粒度。</p>
 <p>图 7-7 把五条判据合成一条从上往下的判断路径：先问入口有没有别人的闸门，再问会话会不会丢状态、峰值是均值的几倍、等待能不能被接受、扩容要多长时间；每个分叉都指向一个具体做法，走到底落在“排队加预热池”或“常备容量”两类答案上。五条里第一条和第四条最容易被跳过，因为它们不是技术参数，而是业务约束。开服夜真正让人难受的正是这两条。</p>
 <div class="fig" data-figkey="fig-7-7"><svg viewBox="0 0 920 640" width="100%" role="img" aria-label="五条判据组成的判断路径，每条判据分出是与否两个做法"><defs><marker id="ar3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,1 L8,4.5 L0,8 z" fill="#b9c6d8"/></marker></defs><rect x="34" y="30" width="330" height="84" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/><text x="199" y="78" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#1f2733">入口有别人控制的配额吗</text><line x1="364" y1="72" x2="424" y2="72" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="430" y="36" width="216" height="34" rx="6" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/><text x="538" y="58" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#1f2733">是：入口排队、票据后置</text><rect x="430" y="74" width="216" height="34" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/><text x="538" y="96" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#5a6a80">否：往下看会话是否独占</text><text x="404" y="64" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="13" fill="#8a99ab">是</text><line x1="199" y1="114" x2="199" y2="142" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="34" y="148" width="330" height="84" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/><text x="199" y="196" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#1f2733">换一台机器会不会丢状态</text><line x1="364" y1="190" x2="424" y2="190" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="430" y="154" width="216" height="34" rx="6" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/><text x="538" y="176" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#1f2733">是：预热池加原子分配</text><rect x="430" y="192" width="216" height="34" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/><text x="538" y="214" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#5a6a80">否：按请求量水平扩展</text><text x="404" y="182" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="13" fill="#8a99ab">是</text><line x1="199" y1="232" x2="199" y2="260" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="34" y="266" width="330" height="84" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/><text x="199" y="314" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#1f2733">峰值是均值的几倍</text><line x1="364" y1="308" x2="424" y2="308" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="430" y="272" width="216" height="34" rx="6" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/><text x="538" y="294" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#1f2733">大：预热池加自动扩容</text><rect x="430" y="310" width="216" height="34" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/><text x="538" y="332" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#5a6a80">小：常备容量更省</text><text x="404" y="300" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="13" fill="#8a99ab">是</text><line x1="199" y1="350" x2="199" y2="378" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="34" y="384" width="330" height="84" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/><text x="199" y="432" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#1f2733">等一分钟等于流失吗</text><line x1="364" y1="426" x2="424" y2="426" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="430" y="390" width="216" height="34" rx="6" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/><text x="538" y="412" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#1f2733">是：只能预留余量</text><rect x="430" y="428" width="216" height="34" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/><text x="538" y="450" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#5a6a80">否：排队削峰换成本</text><text x="404" y="418" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="13" fill="#8a99ab">是</text><line x1="199" y1="468" x2="199" y2="496" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="34" y="502" width="330" height="84" rx="8" fill="#f2f5fa" stroke="#b9c6d8" stroke-width="1.6"/><text x="199" y="550" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#1f2733">扩容要几分钟才可用</text><line x1="364" y1="544" x2="424" y2="544" stroke="#b9c6d8" stroke-width="1.8" marker-end="url(#ar3)"/><rect x="430" y="508" width="216" height="34" rx="6" fill="#eaf1fc" stroke="#2f6fd0" stroke-width="1.4"/><text x="538" y="530" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#1f2733">慢：提前预留、就近部署</text><rect x="430" y="546" width="216" height="34" rx="6" fill="#ffffff" stroke="#b9c6d8" stroke-width="1.4"/><text x="538" y="568" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#5a6a80">快：自动扩容兜底</text><text x="404" y="536" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="13" fill="#8a99ab">是</text><rect x="676" y="148" width="216" height="202" rx="8" fill="#eef4ec" stroke="#9dbf9d" stroke-width="1.4"/><text x="784" y="208" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#33502f">判据同时成立</text><text x="784" y="240" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#33502f">排队 + 预热池 +</text><text x="784" y="266" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#33502f">原子分配这一套</text><text x="784" y="292" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif" font-size="15" fill="#33502f">才划算</text></svg><div class="cap">图 7-7 五条判据组成的判断路径：每条判据分出两个做法，只有在入口有外部配额、会话会丢状态、峰谷差大这几条同时成立时，排队加预热池这一套才划算（来源：本图依据 WARDOGS 上线夜的公开复盘与 Agones、AWS 文档归纳绘制）</div></div>
 <p>云渲染这类负载和开服夜共用一套骨架，但有三处不一样。第一处是会话的粒度：一局游戏 100 人共享一个进程，一路渲染画面通常是 1 个人独占一块 GPU。分配单位从“每百人一次”变成“每人一次”，频率高一个数量级，池子要按人数而不是按局数算。第二处是会话的长度：一局射击游戏十几分钟就结束，一路渲染会话可能连着开几个小时，回收慢、周转率低，30 秒同步一次的缓冲策略要重新算缓冲大小。第三处是扩容的余地：游戏服务器的瓶颈常在进程启动与地图加载，渲染节点的瓶颈在 GPU 实例的供给与驱动的初始化，热门区域的 GPU 实例不一定随时开得出，渲染场景更依赖提前预留与就近部署。前面五条判据照样成立，只是第三条的余量要留得更宽，第四条要重新评估：玩家等一路画面开始，和在局外等排队，心理账户并不一样。</p>
